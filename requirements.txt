@@ -1,0 +1,5 @@
+Flask
+pillow
+imagehash
+google-generativeai
+gunicorn

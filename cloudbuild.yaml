@@ -1,0 +1,46 @@
+substitutions:
+  _REGION: us-central1
+  _SERVICE: sports-media-protection
+  _ADMIN_USERNAME: admin
+  _GEMINI_MODEL_NAME: gemini-1.5-flash
+  _GEMINI_SECRET_NAME: gemini-api-key
+  _SECRET_KEY_SECRET_NAME: sports-app-secret-key
+  _ADMIN_PASSWORD_HASH_SECRET_NAME: sports-admin-password-hash
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/sports-media/${_SERVICE}:$SHORT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/sports-media/${_SERVICE}:$SHORT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/sports-media/${_SERVICE}:$SHORT_SHA
+      - --region
+      - ${_REGION}
+      - --platform
+      - managed
+      - --allow-unauthenticated
+      - --port
+      - "8080"
+      - --memory
+      - 1Gi
+      - --set-env-vars
+      - ADMIN_USERNAME=${_ADMIN_USERNAME},SESSION_COOKIE_SECURE=true,GEMINI_MODEL_NAME=${_GEMINI_MODEL_NAME}
+      - --set-secrets
+      - GEMINI_API_KEY=${_GEMINI_SECRET_NAME}:latest,SECRET_KEY=${_SECRET_KEY_SECRET_NAME}:latest,ADMIN_PASSWORD_HASH=${_ADMIN_PASSWORD_HASH_SECRET_NAME}:latest
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/sports-media/${_SERVICE}:$SHORT_SHA

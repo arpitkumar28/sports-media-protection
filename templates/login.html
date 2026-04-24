@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sign in | Sports Media Protection</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="auth-body">
+
+<main class="auth-shell">
+    <section class="auth-panel">
+        <a class="brand" href="/login">
+            <span class="brand-mark">S</span>
+            <span>
+                <strong>SportShield</strong>
+                <small>Secure Review Portal</small>
+            </span>
+        </a>
+
+        <div class="auth-copy">
+            <p class="eyebrow">Protected Access</p>
+            <h1>Sign in to the Gemini-powered review console.</h1>
+            <p class="lede">Access is limited to authorized reviewers so media fingerprints, Google AI analysis, and scan decisions stay private.</p>
+        </div>
+
+        {% if using_default_password %}
+            <div class="security-banner compact">
+                Demo login: <strong>{{ default_username }}</strong> / <strong>{{ default_password }}</strong>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="login-card">
+        <div>
+            <p class="result-kicker">Authentication</p>
+            <h2>Welcome back</h2>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="alerts">
+                    {% for category, message in messages %}
+                        <p class="alert {{ category }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" class="login-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <label for="username">Username</label>
+            <input id="username" type="text" name="username" autocomplete="username" required autofocus>
+
+            <label for="password">Password</label>
+            <input id="password" type="password" name="password" autocomplete="current-password" required>
+
+            <button type="submit">Sign in</button>
+        </form>
+    </section>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sports Media Protection</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main class="shell">
+    <header class="topbar">
+        <a class="brand" href="/">
+            <span class="brand-mark">S</span>
+            <span>
+                <strong>SportShield</strong>
+                <small>Media Protection Console</small>
+            </span>
+        </a>
+        <div class="account">
+            <span>{{ current_user }}</span>
+            <form method="POST" action="/logout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="ghost-button" type="submit">Sign out</button>
+            </form>
+        </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="alerts">
+                {% for category, message in messages %}
+                    <p class="alert {{ category }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    {% if using_default_password %}
+        <div class="security-banner">
+            Development credentials are active. Set <code>ADMIN_PASSWORD</code> or <code>ADMIN_PASSWORD_HASH</code> before sharing this app.
+        </div>
+    {% endif %}
+
+    <section class="hero">
+        <div>
+            <p class="eyebrow">Sports Media Protection</p>
+            <h1>Protect match-day media with controlled access.</h1>
+            <p class="lede">Authorized reviewers can compare uploaded frames, graphics, and fan posts against protected media fingerprints before reused content spreads.</p>
+        </div>
+        <div class="status-panel" aria-label="System status">
+            <div>
+                <span class="label">Protected fingerprints</span>
+                <strong>{{ stored_count }}</strong>
+            </div>
+            <div>
+                <span class="label">Google AI</span>
+                <strong>{{ "On" if ai_enabled else "Off" }}</strong>
+            </div>
+            <div>
+                <span class="label">Gemini model</span>
+                <strong class="model-name">{{ ai_model }}</strong>
+            </div>
+        </div>
+    </section>
+
+    <section class="workspace">
+        <form class="upload-card" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="file" class="dropzone">
+                <span class="upload-icon">+</span>
+                <span class="drop-title">Choose an image to scan</span>
+                <span class="drop-copy">PNG, JPG, JPEG, or WEBP up to 8 MB</span>
+                <input id="file" type="file" name="file" accept="image/png,image/jpeg,image/webp" required>
+            </label>
+            <button type="submit">Run protection check</button>
+        </form>
+
+        <aside class="result-card {{ status if status else 'idle' }}">
+            {% if result %}
+                <span class="result-kicker">Scan result</span>
+                <h2>{{ result }}</h2>
+                <p>{{ ai_review.summary }}</p>
+                <div class="review-grid">
+                    <div>
+                        <span>AI verdict</span>
+                        <strong>{{ ai_review.verdict }}</strong>
+                    </div>
+                    <div>
+                        <span>Risk level</span>
+                        <strong>{{ ai_review.risk_level }}</strong>
+                    </div>
+                    <div>
+                        <span>Media type</span>
+                        <strong>{{ ai_review.media_category }}</strong>
+                    </div>
+                    <div>
+                        <span>Hash match</span>
+                        <strong>{{ match_distance if match_distance is not none else "New reference" }}</strong>
+                    </div>
+                </div>
+                {% if ai_review.signals %}
+                    <div class="signals">
+                        <span>Visible risk signals</span>
+                        <ul>
+                            {% for signal in ai_review.signals %}
+                                <li>{{ signal }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+                {% if hash_value %}
+                    <div class="hash-box">
+                        <span>Image fingerprint</span>
+                        <code>{{ hash_value }}</code>
+                    </div>
+                {% endif %}
+            {% else %}
+                <span class="result-kicker">Ready</span>
+                <h2>No scan yet</h2>
+                <p>Your first original upload becomes the reference fingerprint for later duplicate checks in this session. Gemini adds a second review layer when <code>GEMINI_API_KEY</code> is configured.</p>
+            {% endif %}
+        </aside>
+    </section>
+
+    <section class="deployment-strip" aria-label="Deployment readiness">
+        <div>
+            <span class="label">Cloud target</span>
+            <strong>Google Cloud Run</strong>
+        </div>
+        <div>
+            <span class="label">Container</span>
+            <strong>Docker + Gunicorn</strong>
+        </div>
+        <div>
+            <span class="label">Health check</span>
+            <strong>/healthz</strong>
+        </div>
+    </section>
+</main>
+
+</body>
+</html>

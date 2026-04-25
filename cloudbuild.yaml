@@ -2,7 +2,7 @@ substitutions:
   _REGION: us-central1
   _SERVICE: sports-media-protection
   _ADMIN_USERNAME: admin
-  _GEMINI_MODEL_NAME: gemini-1.5-flash
+  _GEMINI_MODEL_NAME: gemini-2.0-flash
   _GEMINI_SECRET_NAME: gemini-api-key
   _SECRET_KEY_SECRET_NAME: sports-app-secret-key
   _ADMIN_PASSWORD_HASH_SECRET_NAME: sports-admin-password-hash

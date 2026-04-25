@@ -1,7 +1,10 @@
+from datetime import datetime, timezone
 from functools import wraps
 import json
 import os
 import secrets
+import sqlite3
+import uuid
 
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from PIL import Image
@@ -11,21 +14,26 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 UPLOAD_FOLDER = "uploads"
+DATABASE_PATH = os.getenv("DATABASE_PATH", "data/sportshield.db")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 HASH_THRESHOLD = 5
 DEFAULT_ADMIN_PASSWORD = "admin123"
-GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash")
+GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-2.0-flash")
 
 # Try importing Gemini safely. Set GEMINI_API_KEY in your shell to enable it.
 try:
-    import google.generativeai as genai
+    from google import genai
+    from google.genai import types
+
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     if GEMINI_API_KEY:
-        genai.configure(api_key=GEMINI_API_KEY)
+        GEMINI_CLIENT = genai.Client(api_key=GEMINI_API_KEY)
         GEMINI_AVAILABLE = True
     else:
+        GEMINI_CLIENT = None
         GEMINI_AVAILABLE = False
 except ImportError:
+    GEMINI_CLIENT = None
     GEMINI_AVAILABLE = False
 
 app = Flask(__name__)
@@ -46,9 +54,9 @@ USING_DEFAULT_PASSWORD = (
 )
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
-# Store hashes for this running app session.
-stored_hashes = []
+database_dir = os.path.dirname(DATABASE_PATH)
+if database_dir:
+    os.makedirs(database_dir, exist_ok=True)
 
 DEFAULT_AI_REVIEW = {
     "enabled": False,
@@ -61,6 +69,124 @@ DEFAULT_AI_REVIEW = {
 }
 
 
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def get_db():
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_db():
+    with get_db() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS fingerprints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                hash TEXT NOT NULL UNIQUE,
+                first_filename TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS scans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                hash TEXT,
+                result TEXT NOT NULL,
+                status TEXT NOT NULL,
+                match_distance INTEGER,
+                ai_enabled INTEGER NOT NULL,
+                ai_model TEXT NOT NULL,
+                ai_verdict TEXT,
+                ai_media_category TEXT,
+                ai_risk_level TEXT,
+                ai_summary TEXT,
+                ai_signals TEXT,
+                reviewer TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+def load_fingerprints():
+    with get_db() as db:
+        rows = db.execute("SELECT hash FROM fingerprints").fetchall()
+    return [imagehash.hex_to_hash(row["hash"]) for row in rows]
+
+
+def save_fingerprint(hash_value, filename):
+    with get_db() as db:
+        db.execute(
+            "INSERT OR IGNORE INTO fingerprints (hash, first_filename, created_at) VALUES (?, ?, ?)",
+            (str(hash_value), filename, utc_now()),
+        )
+
+
+def save_scan(filename, hash_value, result, status, match_distance, ai_review, reviewer):
+    with get_db() as db:
+        db.execute(
+            """
+            INSERT INTO scans (
+                filename, hash, result, status, match_distance, ai_enabled, ai_model,
+                ai_verdict, ai_media_category, ai_risk_level, ai_summary, ai_signals,
+                reviewer, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                filename,
+                str(hash_value) if hash_value else None,
+                result,
+                status,
+                match_distance,
+                1 if ai_review.get("enabled") else 0,
+                ai_review.get("model", GEMINI_MODEL_NAME),
+                ai_review.get("verdict"),
+                ai_review.get("media_category"),
+                ai_review.get("risk_level"),
+                ai_review.get("summary"),
+                json.dumps(ai_review.get("signals", [])),
+                reviewer,
+                utc_now(),
+            ),
+        )
+
+
+def scan_metrics():
+    with get_db() as db:
+        row = db.execute("""
+            SELECT
+                COUNT(*) AS total_scans,
+                SUM(CASE WHEN status = 'danger' THEN 1 ELSE 0 END) AS flagged_scans,
+                SUM(CASE WHEN ai_enabled = 1 THEN 1 ELSE 0 END) AS ai_scans
+            FROM scans
+        """).fetchone()
+        fingerprint_count = db.execute("SELECT COUNT(*) AS count FROM fingerprints").fetchone()["count"]
+
+    return {
+        "fingerprint_count": fingerprint_count,
+        "total_scans": row["total_scans"] or 0,
+        "flagged_scans": row["flagged_scans"] or 0,
+        "ai_scans": row["ai_scans"] or 0,
+    }
+
+
+def recent_scans(limit=6):
+    with get_db() as db:
+        rows = db.execute(
+            """
+            SELECT filename, result, status, match_distance, ai_risk_level, ai_media_category, reviewer, created_at
+            FROM scans
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -70,19 +196,25 @@ def build_ai_review(img):
         return DEFAULT_AI_REVIEW.copy()
 
     try:
-        model = genai.GenerativeModel(GEMINI_MODEL_NAME)
-        response = model.generate_content([
-            """
-            You are a sports media rights analyst. Review this image for likely sports-media reuse.
-            Return only compact JSON with these keys:
-            verdict: one sentence,
-            media_category: one of broadcast_frame, social_graphic, fan_content, team_media, other,
-            risk_level: one of low, medium, high,
-            summary: a short reviewer-facing explanation,
-            signals: an array of up to four visible risk signals.
-            """,
-            img
-        ])
+        response = GEMINI_CLIENT.models.generate_content(
+            model=GEMINI_MODEL_NAME,
+            contents=[
+                """
+                You are a sports media rights analyst. Review this image for likely sports-media reuse.
+                Return only compact JSON with these keys:
+                verdict: one sentence,
+                media_category: one of broadcast_frame, social_graphic, fan_content, team_media, other,
+                risk_level: one of low, medium, high,
+                summary: a short reviewer-facing explanation,
+                signals: an array of up to four visible risk signals.
+                """,
+                img,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+            ),
+        )
         text = response.text.strip()
         if text.startswith("```"):
             text = text.strip("`")
@@ -195,24 +327,29 @@ def index():
     status = ""
     hash_value = ""
     match_distance = None
+    metrics = scan_metrics()
 
     if request.method == "POST":
         if not validate_csrf():
             result = "Session Expired"
             ai_review["summary"] = "Refresh the page and try your upload again."
             status = "warning"
+            save_scan("csrf_failure", None, result, status, None, ai_review, session.get("username"))
         else:
             file = request.files.get("file")
             if not file or not file.filename:
                 result = "Upload an image to scan"
                 status = "warning"
+                save_scan("missing_file", None, result, status, None, ai_review, session.get("username"))
             elif not allowed_file(file.filename):
                 result = "Unsupported file type"
                 ai_review["summary"] = "Use PNG, JPG, JPEG, or WEBP images."
                 status = "warning"
+                save_scan(file.filename, None, result, status, None, ai_review, session.get("username"))
             else:
                 filename = secure_filename(file.filename)
-                path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
+                stored_filename = f"{uuid.uuid4().hex}_{filename}"
+                path = os.path.join(app.config["UPLOAD_FOLDER"], stored_filename)
                 file.save(path)
 
                 try:
@@ -222,6 +359,7 @@ def index():
                     with Image.open(path) as img:
                         img = img.convert("RGB")
                         hash_value = imagehash.phash(img)
+                        stored_hashes = load_fingerprints()
                         distances = [abs(stored_hash - hash_value) for stored_hash in stored_hashes]
                         match_distance = min(distances) if distances else None
 
@@ -233,13 +371,25 @@ def index():
                         else:
                             result = "Looks Original"
                             status = "success"
-                            stored_hashes.append(hash_value)
+                            save_fingerprint(hash_value, filename)
 
                         ai_review = build_ai_review(img)
+                        save_scan(
+                            filename,
+                            hash_value,
+                            result,
+                            status,
+                            match_distance,
+                            ai_review,
+                            session.get("username"),
+                        )
                 except Exception:
                     result = "Could Not Read Image"
                     ai_review["summary"] = "The upload did not look like a valid image file."
                     status = "warning"
+                    save_scan(filename, None, result, status, None, ai_review, session.get("username"))
+
+        metrics = scan_metrics()
 
     return render_template(
         "index.html",
@@ -248,7 +398,9 @@ def index():
         status=status,
         hash_value=hash_value,
         match_distance=match_distance,
-        stored_count=len(stored_hashes),
+        metrics=metrics,
+        recent_scans=recent_scans(),
+        stored_count=metrics["fingerprint_count"],
         ai_enabled=GEMINI_AVAILABLE,
         ai_model=GEMINI_MODEL_NAME,
         threshold=HASH_THRESHOLD,
@@ -261,6 +413,7 @@ def handle_large_file(_error):
     if not session.get("authenticated"):
         return redirect(url_for("login"))
 
+    metrics = scan_metrics()
     return render_template(
         "index.html",
         result="File Too Large",
@@ -271,7 +424,9 @@ def handle_large_file(_error):
         status="warning",
         hash_value="",
         match_distance=None,
-        stored_count=len(stored_hashes),
+        metrics=metrics,
+        recent_scans=recent_scans(),
+        stored_count=metrics["fingerprint_count"],
         ai_enabled=GEMINI_AVAILABLE,
         ai_model=GEMINI_MODEL_NAME,
         threshold=HASH_THRESHOLD,
@@ -285,7 +440,10 @@ def healthz():
         "status": "ok",
         "google_ai": "gemini_configured" if GEMINI_AVAILABLE else "gemini_not_configured",
         "model": GEMINI_MODEL_NAME,
+        "database": "connected",
     }
+
+init_db()
 
 if __name__ == "__main__":
     app.run(debug=True, port=int(os.getenv("PORT", "5000")))

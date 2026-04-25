@@ -9,14 +9,14 @@ app_port: 7860
 
 # SportShield: Sports Media Protection
 
-SportShield is a Flask prototype for protected sports-media review. Authorized users upload an image, the app checks it against perceptual hashes from the current session, and Google Gemini adds a structured AI review with a verdict, media category, risk level, summary, and visible risk signals.
+SportShield is a Flask prototype for protected sports-media review. Authorized users upload an image, the app checks it against persisted perceptual hashes in SQLite, and Google Gemini adds a structured AI review with a verdict, media category, risk level, summary, and visible risk signals.
 
 ## Prototype Requirements Covered
 
-- Cloud deployment: Docker + Google Cloud Run via `cloudbuild.yaml`.
-- Google AI model/service: Google Gemini through the `google-generativeai` SDK.
+- Cloud deployment: Docker for Hugging Face Spaces free hosting, plus optional Google Cloud Run via `cloudbuild.yaml`.
+- Google AI model/service: Google Gemini through the current `google-genai` SDK.
 - Authentication: username/password login, hashed password support, session cookies, logout, and CSRF tokens.
-- Media protection: perceptual image hashing with duplicate/reuse detection.
+- Media protection: persistent perceptual image hashing, duplicate/reuse detection, and SQLite scan audit history.
 
 ## Local Setup
 
@@ -34,6 +34,7 @@ export ADMIN_USERNAME=admin
 export ADMIN_PASSWORD=change-me
 export SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 export GEMINI_API_KEY=your-google-ai-api-key
+export GEMINI_MODEL_NAME=gemini-2.0-flash
 export PORT=5001
 python3 app.py
 ```
@@ -77,13 +78,14 @@ After deployment, Cloud Run exposes the app URL. The app itself remains protecte
 - `ADMIN_PASSWORD_HASH`: hashed password for cloud/prod.
 - `SECRET_KEY`: Flask session signing key.
 - `GEMINI_API_KEY`: Google AI Studio API key for Gemini.
-- `GEMINI_MODEL_NAME`: defaults to `gemini-1.5-flash`.
+- `GEMINI_MODEL_NAME`: defaults to `gemini-2.0-flash`.
+- `DATABASE_PATH`: defaults to `data/sportshield.db`.
 - `SESSION_COOKIE_SECURE`: set to `true` on HTTPS cloud deployments.
 - `PORT`: local or platform-provided HTTP port.
 
 ## Notes
 
-Uploads and perceptual hashes are intentionally session-local for prototype simplicity. For production, move fingerprints and audit events to a durable service such as Firestore, Cloud SQL, or Cloud Storage metadata.
+Uploads are local to the running container, while perceptual hashes and scan audit records persist in SQLite at `DATABASE_PATH`. For production-scale use, move fingerprints and audit events to a managed durable service such as Firestore, Cloud SQL, or Cloud Storage metadata.
 
 ## Free Cloud Deployment Without Google Cloud Billing
 
@@ -114,5 +116,7 @@ For `GEMINI_API_KEY`, create a free key in Google AI Studio:
 ```text
 https://aistudio.google.com/app/apikey
 ```
+
+Use `gemini-2.0-flash` for `GEMINI_MODEL_NAME`.
 
 The Gemini API has a free tier. Without enabling paid billing, requests are limited by free-tier quotas and should fail with quota errors rather than charging you.

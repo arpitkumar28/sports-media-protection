@@ -50,16 +50,35 @@
         <div class="status-panel" aria-label="System status">
             <div>
                 <span class="label">Protected fingerprints</span>
-                <strong>{{ stored_count }}</strong>
+                <strong>{{ metrics.fingerprint_count }}</strong>
             </div>
             <div>
-                <span class="label">Google AI</span>
-                <strong>{{ "On" if ai_enabled else "Off" }}</strong>
+                <span class="label">Total scans</span>
+                <strong>{{ metrics.total_scans }}</strong>
             </div>
             <div>
-                <span class="label">Gemini model</span>
-                <strong class="model-name">{{ ai_model }}</strong>
+                <span class="label">Flagged scans</span>
+                <strong>{{ metrics.flagged_scans }}</strong>
             </div>
+        </div>
+    </section>
+
+    <section class="ai-strip" aria-label="Google AI status">
+        <div>
+            <span class="label">Google AI</span>
+            <strong>{{ "Enabled" if ai_enabled else "Needs API key" }}</strong>
+        </div>
+        <div>
+            <span class="label">Gemini model</span>
+            <strong class="model-name">{{ ai_model }}</strong>
+        </div>
+        <div>
+            <span class="label">AI-reviewed scans</span>
+            <strong>{{ metrics.ai_scans }}</strong>
+        </div>
+        <div>
+            <span class="label">Fingerprint store</span>
+            <strong>SQLite</strong>
         </div>
     </section>
 
@@ -122,10 +141,48 @@
         </aside>
     </section>
 
+    <section class="history-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Audit Trail</p>
+                <h2>Recent review activity</h2>
+            </div>
+            <span>{{ metrics.total_scans }} total scans</span>
+        </div>
+
+        {% if recent_scans %}
+            <div class="history-table">
+                <div class="history-row history-head">
+                    <span>File</span>
+                    <span>Decision</span>
+                    <span>AI risk</span>
+                    <span>Match</span>
+                    <span>Reviewer</span>
+                    <span>Time</span>
+                </div>
+                {% for scan in recent_scans %}
+                    <div class="history-row">
+                        <span class="file-name">{{ scan.filename }}</span>
+                        <span><mark class="pill {{ scan.status }}">{{ scan.result }}</mark></span>
+                        <span>{{ scan.ai_risk_level or "Unavailable" }}</span>
+                        <span>{{ scan.match_distance if scan.match_distance is not none else "New" }}</span>
+                        <span>{{ scan.reviewer or "system" }}</span>
+                        <span>{{ scan.created_at }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-history">
+                <h3>No audit entries yet</h3>
+                <p>Scan an image to create a durable SQLite review record.</p>
+            </div>
+        {% endif %}
+    </section>
+
     <section class="deployment-strip" aria-label="Deployment readiness">
         <div>
-            <span class="label">Cloud target</span>
-            <strong>Google Cloud Run</strong>
+            <span class="label">Free cloud target</span>
+            <strong>Hugging Face Spaces</strong>
         </div>
         <div>
             <span class="label">Container</span>

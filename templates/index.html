@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="app-body">
 
-<main class="shell">
-    <header class="topbar">
+<main class="app-shell">
+    <header class="topbar" id="overview">
         <a class="brand" href="/">
             <span class="brand-mark">S</span>
             <span>
@@ -16,8 +16,13 @@
                 <small>Media Protection Console</small>
             </span>
         </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+            <a href="#overview">Overview</a>
+            <a href="#review">Review</a>
+            <a href="#audit">Audit</a>
+        </nav>
         <div class="account">
-            <span>{{ current_user }}</span>
+            <span class="user-chip">{{ current_user }}</span>
             <form method="POST" action="/logout">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="ghost-button" type="submit">Sign out</button>
@@ -42,53 +47,57 @@
     {% endif %}
 
     <section class="hero">
-        <div>
+        <div class="hero-copy">
             <p class="eyebrow">Sports Media Protection</p>
-            <h1>Protect match-day media with controlled access.</h1>
-            <p class="lede">Authorized reviewers can compare uploaded frames, graphics, and fan posts against protected media fingerprints before reused content spreads.</p>
+            <h1>Match-day media review for rights teams.</h1>
+            <p class="lede">Screen broadcast frames, social graphics, and fan uploads with persistent fingerprints, Gemini analysis, and reviewer audit history.</p>
         </div>
-        <div class="status-panel" aria-label="System status">
-            <div>
+        <div class="metric-grid" aria-label="System status">
+            <article class="metric-card">
                 <span class="label">Protected fingerprints</span>
                 <strong>{{ metrics.fingerprint_count }}</strong>
-            </div>
-            <div>
+            </article>
+            <article class="metric-card">
                 <span class="label">Total scans</span>
                 <strong>{{ metrics.total_scans }}</strong>
-            </div>
-            <div>
+            </article>
+            <article class="metric-card">
                 <span class="label">Flagged scans</span>
                 <strong>{{ metrics.flagged_scans }}</strong>
-            </div>
+            </article>
         </div>
     </section>
 
     <section class="ai-strip" aria-label="Google AI status">
-        <div>
+        <article>
             <span class="label">Google AI</span>
             <strong>{{ "Enabled" if ai_enabled else "Needs API key" }}</strong>
-        </div>
-        <div>
+        </article>
+        <article>
             <span class="label">Gemini model</span>
             <strong class="model-name">{{ ai_model }}</strong>
-        </div>
-        <div>
+        </article>
+        <article>
             <span class="label">AI-reviewed scans</span>
             <strong>{{ metrics.ai_scans }}</strong>
-        </div>
-        <div>
+        </article>
+        <article>
             <span class="label">Fingerprint store</span>
             <strong>SQLite</strong>
-        </div>
+        </article>
     </section>
 
-    <section class="workspace">
+    <section class="workspace" id="review">
         <form class="upload-card" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="panel-heading">
+                <p class="eyebrow">Review Queue</p>
+                <h2>Submit media asset</h2>
+            </div>
             <label for="file" class="dropzone">
                 <span class="upload-icon">+</span>
-                <span class="drop-title">Choose an image to scan</span>
-                <span class="drop-copy">PNG, JPG, JPEG, or WEBP up to 8 MB</span>
+                <span class="drop-title">Select an image</span>
+                <span class="drop-copy">PNG, JPG, JPEG, or WEBP. Maximum 8 MB.</span>
                 <input id="file" type="file" name="file" accept="image/png,image/jpeg,image/webp" required>
             </label>
             <button type="submit">Run protection check</button>
@@ -136,12 +145,12 @@
             {% else %}
                 <span class="result-kicker">Ready</span>
                 <h2>No scan yet</h2>
-                <p>Your first original upload becomes the reference fingerprint for later duplicate checks in this session. Gemini adds a second review layer when <code>GEMINI_API_KEY</code> is configured.</p>
+                <p>New approved assets become reference fingerprints. Gemini adds category and rights-risk context when <code>GEMINI_API_KEY</code> is configured.</p>
             {% endif %}
         </aside>
     </section>
 
-    <section class="history-section">
+    <section class="history-section" id="audit">
         <div class="section-heading">
             <div>
                 <p class="eyebrow">Audit Trail</p>
@@ -174,7 +183,7 @@
         {% else %}
             <div class="empty-history">
                 <h3>No audit entries yet</h3>
-                <p>Scan an image to create a durable SQLite review record.</p>
+                <p>Completed reviews will appear here with reviewer, decision, match distance, and risk metadata.</p>
             </div>
         {% endif %}
     </section>

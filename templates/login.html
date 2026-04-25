@@ -19,8 +19,14 @@
 
         <div class="auth-copy">
             <p class="eyebrow">Protected Access</p>
-            <h1>Sign in to the Gemini-powered review console.</h1>
-            <p class="lede">Access is limited to authorized reviewers so media fingerprints, Google AI analysis, and scan decisions stay private.</p>
+            <h1>Secure media review for match-day operations.</h1>
+            <p class="lede">Authenticate to access fingerprint matching, Gemini risk analysis, and the review audit trail.</p>
+        </div>
+
+        <div class="auth-feature-grid" aria-label="Platform capabilities">
+            <span>Perceptual hashing</span>
+            <span>Gemini analysis</span>
+            <span>SQLite audit log</span>
         </div>
 
         {% if using_default_password %}
@@ -33,7 +39,7 @@
     <section class="login-card">
         <div>
             <p class="result-kicker">Authentication</p>
-            <h2>Welcome back</h2>
+            <h2>Reviewer sign in</h2>
         </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
